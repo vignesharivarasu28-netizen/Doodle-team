@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Doodle Team</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <!-- SETUP -->
+  <section id="setup" class="screen active">
+    <h1>Doodle Team</h1>
+    <p>One team, one clock. Draw it, guess it, win together.</p>
+    <label>Players (2-8) <input id="count" type="number" min="2" max="8" value="4"></label>
+    <div id="names"></div>
+    <label>Age mode
+      <select id="mode">
+        <option value="little">Little kids</option>
+        <option value="family" selected>Family</option>
+        <option value="big">Big kids and adults</option>
+      </select>
+    </label>
+    <label>Round timer
+      <select id="time"><option value="45">45 seconds</option><option value="60" selected>60 seconds</option><option value="90">90 seconds</option></select>
+    </label>
+    <label>Team goal (words) <input id="goal" type="number" min="3" max="30" value="10"></label>
+    <button id="mute" class="small">Sound: off</button>
+    <button id="start" class="big">Start game</button>
+  </section>
+
+  <!-- PASS THE DEVICE -->
+  <section id="pass" class="screen">
+    <h2 id="passName"></h2>
+    <p>Everyone else, look away.</p>
+    <button id="reveal" class="big">Tap to reveal your word</button>
+    <div id="wordBox" hidden>
+      <p id="cat"></p>
+      <p id="word"></p>
+      <button id="go" class="big">Start drawing</button>
+    </div>
+  </section>
+
+  <!-- DRAWING -->
+  <section id="play" class="screen">
+    <div class="hud">
+      <span id="who"></span>
+      <span id="clock">60</span>
+      <span id="prog"></span>
+    </div>
+    <div class="track"><div id="bar"></div></div>
+    <canvas id="cv"></canvas>
+    <div id="hintText" aria-live="polite"></div>
+    <div id="tools">
+      <div id="colors"></div>
+      <div id="sizes"></div>
+      <button id="eraser" class="small">Eraser</button>
+      <button id="undo" class="small">Undo</button>
+      <button id="clear" class="small">Clear</button>
+    </div>
+    <div class="actions">
+      <button id="hint" class="small">Hint</button>
+      <button id="skip" class="small">Skip</button>
+      <button id="got" class="big">Got it!</button>
+    </div>
+    <div id="toast"></div>
+  </section>
+
+  <!-- END -->
+  <section id="end" class="screen">
+    <h2 id="endTitle"></h2>
+    <p id="endStats"></p>
+    <div id="gallery"></div>
+    <button id="again" class="big">Play again</button>
+  </section>
+</main>
+<script src="script.js"></script>
+</body>
+</html>
