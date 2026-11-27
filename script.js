@@ -1,243 +1,41 @@
-"use strict";
-/* ===== 1. SETTINGS (easy to tweak) ===== */
-const COLORS = ["#222222","#e63946","#f77f00","#fcbf49","#2a9d8f","#1d7ae0","#7b2cbf","#f48fb1"];
-const SIZES = [4, 10, 20];
-const MAX_SKIPS = 2;
-const TURNS_PER_PLAYER = 4;
-const CHEERS = ["Great teamwork!", "You nailed it!", "Brilliant guessing!", "What a team!"];
-
-/* ===== 2. WORD LISTS: category -> comma separated words ===== */
-const WORDS = {
-  little: {
-    Animals: "cat,dog,fish,bird,cow,pig,duck,frog,bee,snake,horse,sheep",
-    Food: "apple,banana,pizza,cake,egg,cookie,carrot,milk",
-    Things: "ball,car,house,sun,moon,tree,flower,hat,shoe,star,bed,book",
-    Silly: "monster,robot,rainbow,dinosaur,pirate,snowman,balloon,bubble"
-  },
-  family: {
-    Animals: "elephant,giraffe,penguin,octopus,butterfly,kangaroo,turtle,shark",
-    Food: "spaghetti,hamburger,popcorn,pancake,watermelon,sandwich,ice cream,pineapple",
-    Places: "beach,castle,school,airport,farm,zoo,library,volcano",
-    Actions: "swimming,sleeping,dancing,cooking,jumping,reading,fishing,painting",
-    Objects: "umbrella,bicycle,guitar,telescope,backpack,clock,kite,ladder",
-    Silly: "flying pig,sneezing,super hero,alien,mermaid,dragon,wizard,ghost"
-  },
-  big: {
-    Animals: "chameleon,flamingo,hedgehog,jellyfish,platypus,scorpion",
-    Food: "sushi,burrito,croissant,fondue,smoothie,lasagna",
-    Places: "lighthouse,pyramid,skyscraper,campsite,igloo,windmill",
-    Actions: "juggling,skateboarding,hiccuping,babysitting,snoring,sneaking",
-    Objects: "compass,trampoline,hourglass,vacuum cleaner,wheelbarrow,microscope",
-    Ideas: "time travel,traffic jam,birthday party,rainy day,bad hair day,surprise",
-    Silly: "sleepwalking,pillow fight,detective,vampire,karaoke,treasure map"
-  }
-};
-
-/* ===== 3. STATE AND HELPERS ===== */
-const $ = id => document.getElementById(id);
-const S = {};
-let muted = true, audio;
-
-function beep(freq, dur = 0.15) {
-  if (muted) return;
-  audio = audio || new AudioContext();
-  const o = audio.createOscillator(), g = audio.createGain();
-  o.frequency.value = freq; g.gain.value = 0.08;
-  o.connect(g); g.connect(audio.destination);
-  o.start(); o.stop(audio.currentTime + dur);
+'use strict';
+const COLORS=['#222222','#e63946','#f77f00','#fcbf49','#2a9d8f','#1d7ae0','#7b2cbf','#f48fb1'], SIZES=[4,10,20];
+const WORDS={little:{Animals:'cat,dog,fish,bird,cow,pig,duck,frog,bee,snake,horse,sheep',Food:'apple,banana,pizza,cake,egg,cookie,carrot,milk',Things:'ball,car,house,sun,moon,tree,flower,hat,shoe,star,bed,book',Silly:'monster,robot,rainbow,dinosaur,pirate,snowman,balloon,bubble'},family:{Animals:'elephant,giraffe,penguin,octopus,butterfly,kangaroo,turtle,shark',Food:'spaghetti,hamburger,popcorn,pancake,watermelon,sandwich,ice cream,pineapple',Places:'beach,castle,school,airport,farm,zoo,library,volcano',Actions:'swimming,sleeping,dancing,cooking,jumping,reading,fishing,painting',Objects:'umbrella,bicycle,guitar,telescope,backpack,clock,kite,ladder',Silly:'flying pig,sneezing,super hero,alien,mermaid,dragon,wizard,ghost'},big:{Animals:'chameleon,flamingo,hedgehog,jellyfish,platypus,scorpion',Food:'sushi,burrito,croissant,fondue,smoothie,lasagna',Places:'lighthouse,pyramid,skyscraper,campsite,igloo,windmill',Actions:'juggling,skateboarding,hiccuping,babysitting,snoring,sneaking',Objects:'compass,trampoline,hourglass,vacuum cleaner,wheelbarrow,microscope',Ideas:'time travel,traffic jam,birthday party,rainy day,bad hair day,surprise',Silly:'sleepwalking,pillow fight,detective,vampire,karaoke,treasure map'}};
+const $=id=>document.getElementById(id), cv=$('cv'),ctx=cv.getContext('2d'); cv.width=900;cv.height=600;
+let peer=null, host=false, room='', myId='', myName='', hostConn=null, peers=new Map(), players=[], game=null, color=COLORS[0],size=10,eraser=false,drawing=false,last=null,undoStack=[];
+function show(id){document.querySelectorAll('.screen').forEach(x=>x.classList.toggle('active',x.id===id));}
+function status(t){$('status').textContent=t;}
+function sendHost(type,data={}){if(host){handleHostMessage({type,data,from:myId});}else if(hostConn&&hostConn.open)hostConn.send({type,data});}
+function sendAll(type,data={}){for(const [id,c] of peers)if(c.open)c.send({type,data});}
+function tellAll(type,data={}){if(host)sendAll(type,data);else sendHost(type,data);}
+function paint(s){ctx.strokeStyle=s.erase?'#fff':s.color;ctx.lineWidth=s.erase?s.size*2:s.size;ctx.lineCap=ctx.lineJoin='round';ctx.beginPath();ctx.moveTo(s.x1,s.y1);ctx.lineTo(s.x2,s.y2);ctx.stroke();}
+function clearCanvas(){ctx.fillStyle='#fff';ctx.fillRect(0,0,cv.width,cv.height);undoStack=[];}
+function pub(){return {players:players.map(p=>({id:p.id,name:p.name})),hostId:myId,done:game?.done||0,goal:game?.goal||10,turn:game?.turn||0,left:game?.left||0,drawerId:game?.drawerId||'',drawerName:game?.drawerName||'',live:!!game?.live};}
+function lobby(){ $('roomCode').textContent=room;$('playerList').innerHTML='';players.forEach(p=>{let li=document.createElement('li');li.textContent=p.name+(p.id===myId?' (you)':'');$('playerList').append(li);});$('connectionStatus').textContent=players.length+' player(s) connected';$('hostNote').textContent=host?'You are the host. Start when everyone has joined.':'Waiting for the host to start.';$('startGame').hidden=!host;$('startGame').disabled=!host||players.length<2; }
+function sendState(){sendAll('lobby',pub());}
+function openPeer(id){return new Promise((resolve,reject)=>{peer=new Peer(id,{debug:1});peer.on('open',resolve);peer.on('error',reject);});}
+async function createRoom(){myName=$('playerName').value.trim()||'Player';host=true;room='';status('Creating room…');for(let i=0;i<5;i++){let candidate=Math.random().toString(36).slice(2,8).toUpperCase();try{await openPeer('doodle-'+candidate);room=candidate;break;}catch(e){if(peer){peer.destroy();peer=null;}}}if(!room){status('Could not create a room. Please try again.');return;}myId=peer.id;players=[{id:myId,name:myName}];game=null;peer.on('connection',c=>{c.on('open',()=>{if(players.length>=8){c.send({type:'error',data:'Room is full (maximum 8 players).'});c.close();return;}peers.set(c.peer,c);c.on('data',m=>handleHostMessage({...m,from:c.peer}));c.on('close',()=>{peers.delete(c.peer);players=players.filter(p=>p.id!==c.peer);sendState();lobby();});});});lobby();show('lobby');status('');}
+async function joinRoom(){myName=$('joinName').value.trim()||'Player';room=$('joinCode').value.trim().toUpperCase();if(!/^[A-Z0-9]{6}$/.test(room)){status('Enter the 6-character room code.');return;}status('Connecting…');try{peer=new Peer(undefined,{debug:1});await new Promise((res,rej)=>{peer.on('open',res);peer.on('error',rej);});myId=peer.id;host=false;hostConn=peer.connect('doodle-'+room,{reliable:true});await new Promise((res,rej)=>{hostConn.on('open',res);hostConn.on('error',rej);setTimeout(()=>rej(new Error('Connection timed out. Check the code and try again.')),12000);});hostConn.on('data',onClientMessage);hostConn.on('close',()=>status('Connection to host lost.'));sendHost('join',{name:myName});}catch(e){status(e.message||'Could not connect. Check the code and try again.');if(peer)peer.destroy();}}
+function handleHostMessage(m){const {type,data={},from}=m||{};if(type==='join'){if(players.length>=8||game){peers.get(from)?.send({type:'error',data:'This room is full or the game has started.'});return;}players.push({id:from,name:String(data.name||'Player').slice(0,14)});sendState();lobby();return;}if(type==='start'&&host){if(players.length<2)return;game={mode:$('mode').value,time:+$('time').value,goal:Math.max(3,Math.min(30,+$('goal').value||10)),done:0,turn:0,used:[],left:0,live:false,skips:2};nextTurn();return;}if(!game)return;
+ if(type==='begin'&&from===game.drawerId&&!game.live){game.live=true;game.left=game.time;broadcast('started',{state:pub()});tick();return;}
+ if(type==='stroke'&&game.live&&from===game.drawerId){broadcast('stroke',data);return;}
+ if(type==='clear'&&game.live&&from===game.drawerId){broadcast('clear');return;}
+ if(type==='undo'&&game.live&&from===game.drawerId){broadcast('undo',data);return;}
+ if(type==='guess'&&game.live){endRound(true);return;}
+ if(type==='skip'&&game.live&&from===game.drawerId&&game.skips>0){game.skips--;endRound(false);return;}
+ if(type==='hint'&&game.live&&from===game.drawerId){sendTo(from,'hint','Category: '+game.category+' · '+game.word.length+' letters');return;}
 }
-function show(id) {
-  document.querySelectorAll(".screen").forEach(s => s.classList.toggle("active", s.id === id));
-}
-
-/* ===== 4. SETUP ===== */
-function buildNames() {
-  const n = Math.min(8, Math.max(2, +$("count").value || 2));
-  $("names").innerHTML = "";
-  for (let i = 0; i < n; i++) {
-    const inp = document.createElement("input");
-    inp.placeholder = "Player " + (i + 1);
-    inp.maxLength = 14;
-    $("names").append(inp);
-  }
-}
-$("count").onchange = buildNames;
-buildNames();
-
-$("mute").onclick = () => {
-  muted = !muted;
-  $("mute").textContent = "Sound: " + (muted ? "off" : "on");
-  beep(660);
-};
-
-$("start").onclick = () => {
-  S.players = [...$("names").children].map((e, i) => e.value.trim() || "Player " + (i + 1));
-  S.mode = $("mode").value;
-  S.time = +$("time").value;
-  S.goal = Math.max(3, +$("goal").value || 10);
-  S.turn = 0; S.done = 0; S.skips = MAX_SKIPS;
-  S.used = new Set(); S.gallery = [];
-  S.maxTurns = S.players.length * TURNS_PER_PLAYER;
-  nextTurn();
-};
-
-/* ===== 5. TURN FLOW ===== */
-function pickWord() {
-  const pool = [];
-  for (const [cat, list] of Object.entries(WORDS[S.mode]))
-    list.split(",").forEach(w => { if (!S.used.has(w)) pool.push([cat, w]); });
-  if (!pool.length) { S.used.clear(); return pickWord(); }
-  const [cat, word] = pool[Math.floor(Math.random() * pool.length)];
-  S.used.add(word); S.cat = cat; S.word = word; S.hint = 0;
-}
-
-function nextTurn() {
-  if (S.done >= S.goal || S.turn >= S.maxTurns) return finish();
-  S.drawer = S.players[S.turn % S.players.length];
-  pickWord();
-  showPass();
-}
-function showPass() {
-  $("passName").textContent = S.drawer + ", you're drawing!";
-  $("wordBox").hidden = true;
-  $("reveal").hidden = false;
-  show("pass");
-}
-$("reveal").onclick = () => {
-  $("cat").textContent = "Category: " + S.cat;
-  $("word").textContent = S.word;
-  $("wordBox").hidden = false;
-  $("reveal").hidden = true;
-};
-$("go").onclick = startRound;
-
-function startRound() {
-  S.left = S.time; S.live = true; undoStack = [];
-  clearCanvas();
-  $("hintText").textContent = "";
-  $("who").textContent = S.drawer + " is drawing";
-  updateHud();
-  show("play");
-  clearInterval(S.t);
-  S.t = setInterval(() => {
-    S.left--;
-    if (S.left <= 10 && S.left > 0) beep(660, 0.05);
-    updateHud();
-    if (S.left <= 0) endRound(false);
-  }, 1000);
-}
-function updateHud() {
-  $("clock").textContent = S.left;
-  $("clock").classList.toggle("low", S.left <= 10);
-  $("bar").style.width = (S.done / S.goal * 100) + "%";
-  $("prog").textContent = S.done + " / " + S.goal + " words";
-  $("skip").textContent = "Skip (" + S.skips + ")";
-  $("skip").disabled = S.skips < 1;
-}
-function endRound(ok) {
-  clearInterval(S.t); S.live = false; S.turn++;
-  if (ok) {
-    S.done++; beep(880, 0.3);
-    S.gallery.push({ who: S.drawer, word: S.word, img: $("cv").toDataURL("image/png") });
-  }
-  const won = S.done >= S.goal;
-  $("toast").textContent = ok ? CHEERS[Math.floor(Math.random() * CHEERS.length)]
-                              : "Time's up! It was “" + S.word + "”. Next turn!";
-  $("toast").classList.add("show");
-  updateHud();
-  if (ok && won) confetti();
-  setTimeout(() => { $("toast").classList.remove("show"); nextTurn(); }, won && ok ? 2500 : 1800);
-}
-$("got").onclick = () => { if (S.live) endRound(true); };
-$("skip").onclick = () => {
-  if (!S.live || S.skips < 1) return;
-  S.skips--; clearInterval(S.t); S.live = false;
-  pickWord(); showPass();
-};
-$("hint").onclick = () => {
-  if (!S.live) return;
-  S.hint = Math.min(3, S.hint + 1);
-  const blanks = [...S.word].map((c, i) =>
-    c === " " ? "/" : (S.hint >= 3 && i === 0 ? c.toUpperCase() : "_")).join(" ");
-  $("hintText").textContent = S.hint === 1 ? "Category: " + S.cat : "Category: " + S.cat + "   " + blanks;
-};
-
-/* ===== 6. DRAWING CANVAS ===== */
-const cv = $("cv"), ctx = cv.getContext("2d");
-cv.width = 900; cv.height = 600; // internal size; CSS scales it, so resize/rotation keeps the drawing
-let drawing = false, last, color = COLORS[0], size = SIZES[1], eraser = false, undoStack = [];
-
-function clearCanvas() { ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, cv.width, cv.height); }
-function pos(e) {
-  const r = cv.getBoundingClientRect();
-  return [(e.clientX - r.left) * cv.width / r.width, (e.clientY - r.top) * cv.height / r.height];
-}
-function stroke(a, b) {
-  ctx.strokeStyle = eraser ? "#fff" : color;
-  ctx.lineWidth = eraser ? size * 2 : size;
-  ctx.lineCap = ctx.lineJoin = "round";
-  ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
-}
-function snap() {
-  undoStack.push(ctx.getImageData(0, 0, cv.width, cv.height));
-  if (undoStack.length > 20) undoStack.shift();
-}
-cv.addEventListener("pointerdown", e => {
-  if (!S.live) return;
-  cv.setPointerCapture(e.pointerId);
-  snap(); drawing = true; last = pos(e); stroke(last, last);
-});
-cv.addEventListener("pointermove", e => {
-  if (!drawing) return;
-  const p = pos(e); stroke(last, p); last = p;
-});
-["pointerup", "pointercancel"].forEach(t => cv.addEventListener(t, () => drawing = false));
-
-$("undo").onclick = () => { const s = undoStack.pop(); if (s) ctx.putImageData(s, 0, 0); };
-$("clear").onclick = () => { snap(); clearCanvas(); };
-$("eraser").onclick = () => { eraser = !eraser; $("eraser").style.borderColor = eraser ? "var(--sun)" : ""; };
-
-COLORS.forEach((c, i) => {
-  const b = document.createElement("button");
-  b.className = "sw" + (i === 0 ? " on" : "");
-  b.style.background = c; b.ariaLabel = "Color " + (i + 1);
-  b.onclick = () => {
-    color = c; eraser = false; $("eraser").style.borderColor = "";
-    document.querySelectorAll(".sw").forEach(x => x.classList.toggle("on", x === b));
-  };
-  $("colors").append(b);
-});
-SIZES.forEach((s, i) => {
-  const b = document.createElement("button");
-  b.className = "sz" + (i === 1 ? " on" : "");
-  b.ariaLabel = "Brush size " + (i + 1);
-  b.innerHTML = `<i style="width:${s + 4}px;height:${s + 4}px"></i>`;
-  b.onclick = () => {
-    size = s;
-    document.querySelectorAll(".sz").forEach(x => x.classList.toggle("on", x === b));
-  };
-  $("sizes").append(b);
-});
-
-/* ===== 7. FINISH, CONFETTI ===== */
-function confetti() {
-  for (let i = 0; i < 70; i++) {
-    const d = document.createElement("div");
-    d.className = "confetti";
-    d.style.left = Math.random() * 100 + "vw";
-    d.style.background = COLORS[i % COLORS.length];
-    d.style.animationDuration = 2 + Math.random() * 2 + "s";
-    document.body.append(d);
-    setTimeout(() => d.remove(), 4500);
-  }
-}
-function finish() {
-  const won = S.done >= S.goal;
-  $("endTitle").textContent = won ? "You did it together!" : "Great effort, team!";
-  $("endStats").textContent = S.done + " of " + S.goal + " words guessed in " + S.turn + " turns.";
-  $("gallery").innerHTML = S.gallery.map((g, i) =>
-    `<a href="${g.img}" download="doodle-${i + 1}-${g.word.replace(/ /g, "-")}.png">` +
-    `<img src="${g.img}" alt="${g.word}"><br>${g.word} by ${g.who} (save)</a>`).join("");
-  show("end");
-}
-$("again").onclick = () => show("setup");
+function sendTo(id,type,data){if(id===myId)onClientMessage({type,data});else peers.get(id)?.send({type,data});}
+function broadcast(type,data={}){onClientMessage({type,data});sendAll(type,data);}
+function onClientMessage(m){const {type,data={}}=m||{};if(type==='error'){status(data);return;}if(type==='lobby'){players=data.players||players;game=game||{};lobby();show('lobby');return;}if(type==='turn'){game=data.state;clearCanvas();$('passName').textContent=data.drawerName+' is drawing!';$('wordBox').hidden=true;$('waitingMessage').textContent=data.isDrawer?'Your turn! Start when ready.':'Waiting for '+data.drawerName+'…';if(data.isDrawer){$('cat').textContent='Category: '+data.category;$('word').textContent=data.word;$('wordBox').hidden=false;}show('pass');return;}if(type==='started'){game=data.state;clearCanvas();show('play');renderHud();return;}if(type==='stroke'){paint(data);return;}if(type==='clear'){clearCanvas();return;}if(type==='undo'){let im=new Image();im.onload=()=>ctx.drawImage(im,0,0);im.src=data.image;return;}if(type==='tick'){game=data;renderHud();return;}if(type==='hint'){$('hintText').textContent=data;return;}if(type==='roundEnd'){$('toast').textContent=data;$('toast').classList.add('show');setTimeout(()=>$('toast').classList.remove('show'),1500);return;}if(type==='finished'){$('endTitle').textContent=data.won?'You did it together!':'Great effort, team!';$('endStats').textContent=data.done+' of '+data.goal+' words guessed.';show('end');}}
+function chooseWord(){let pool=[];for(const [cat,list] of Object.entries(WORDS[game.mode]))for(const w of list.split(','))if(!game.used.includes(w))pool.push([cat,w]);if(!pool.length){game.used=[];return chooseWord();}let [cat,w]=pool[Math.floor(Math.random()*pool.length)];game.used.push(w);return {category:cat,word:w};}
+function nextTurn(){clearInterval(game.timer);if(game.done>=game.goal||game.turn>=players.length*4){broadcast('finished',{done:game.done,goal:game.goal,won:game.done>=game.goal});return;}let p=players[game.turn%players.length],w=chooseWord();game.drawerId=p.id;game.drawerName=p.name;game.category=w.category;game.word=w.word;game.live=false;game.left=game.time;game.skips=2;for(const x of players)sendTo(x.id,'turn',{state:pub(),drawerName:p.name,isDrawer:x.id===p.id,category:x.id===p.id?w.category:'',word:x.id===p.id?w.word:''});}
+function tick(){clearInterval(game.timer);game.timer=setInterval(()=>{if(!game?.live)return;game.left--;broadcast('tick',pub());if(game.left<=0)endRound(false);},1000);}
+function endRound(ok){clearInterval(game.timer);game.live=false;if(ok)game.done++;game.turn++;broadcast('roundEnd',ok?'Great teamwork!':'Time is up!');setTimeout(()=>{if(game)nextTurn();},1700);}
+$('create').onclick=createRoom;$('join').onclick=joinRoom;$('startGame').onclick=()=>sendHost('start');$('go').onclick=()=>sendHost('begin');$('got').onclick=()=>sendHost('guess');$('skip').onclick=()=>sendHost('skip');$('hint').onclick=()=>sendHost('hint');$('leave').onclick=()=>location.reload();$('again').onclick=()=>{if(host){game=null;show('lobby');}else show('lobby');};
+function renderHud(){if(!game)return;$('clock').textContent=game.left||0;$('clock').classList.toggle('low',game.left<=10);$('prog').textContent=(game.done||0)+' / '+(game.goal||10)+' words';$('bar').style.width=((game.done||0)/(game.goal||10)*100)+'%';$('who').textContent=(game.drawerName||'')+' drawing';let drawer=game.drawerId===myId;$('turnNotice').textContent=drawer?'You are drawing.':'Guess together!';$('skip').disabled=!drawer;$('hint').disabled=!drawer;$('undo').disabled=!drawer;$('clear').disabled=!drawer;$('eraser').disabled=!drawer;}
+function point(e){let r=cv.getBoundingClientRect();return{x:(e.clientX-r.left)*cv.width/r.width,y:(e.clientY-r.top)*cv.height/r.height};}
+cv.addEventListener('pointerdown',e=>{if(!game?.live||game.drawerId!==myId)return;cv.setPointerCapture(e.pointerId);drawing=true;last=point(e);undoStack.push(ctx.getImageData(0,0,cv.width,cv.height));let s={x1:last.x,y1:last.y,x2:last.x,y2:last.y,color,size,erase:eraser};paint(s);sendHost('stroke',s);});cv.addEventListener('pointermove',e=>{if(!drawing)return;let p=point(e),s={x1:last.x,y1:last.y,x2:p.x,y2:p.y,color,size,erase:eraser};paint(s);sendHost('stroke',s);last=p;});['pointerup','pointercancel','lostpointercapture'].forEach(t=>cv.addEventListener(t,()=>drawing=false));
+$('clear').onclick=()=>{if(game?.drawerId!==myId)return;clearCanvas();sendHost('clear');};$('undo').onclick=()=>{let s=undoStack.pop();if(s){ctx.putImageData(s,0,0);sendHost('undo',{image:cv.toDataURL()});}};$('eraser').onclick=()=>{eraser=!eraser;$('eraser').classList.toggle('selected',eraser);};
+COLORS.forEach((c,i)=>{let b=document.createElement('button');b.className='sw'+(!i?' on':'');b.style.background=c;b.onclick=()=>{color=c;eraser=false;document.querySelectorAll('.sw').forEach(x=>x.classList.toggle('on',x===b));};$('colors').append(b);});SIZES.forEach((v,i)=>{let b=document.createElement('button');b.className='sz'+(i===1?' on':'');b.innerHTML=`<i style="width:${v+4}px;height:${v+4}px"></i>`;b.onclick=()=>{size=v;document.querySelectorAll('.sz').forEach(x=>x.classList.toggle('on',x===b));};$('sizes').append(b);});
+window.addEventListener('beforeunload',()=>{clearInterval(game?.timer);peer?.destroy();});

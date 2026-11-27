@@ -1,79 +1,46 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Doodle Team</title>
-<link rel="stylesheet" href="style.css">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Doodle Team Online</title><link rel="stylesheet" href="style.css">
 </head>
-<body>
-<main>
-  <!-- SETUP -->
-  <section id="setup" class="screen active">
-    <h1>Doodle Team</h1>
-    <p>One team, one clock. Draw it, guess it, win together.</p>
-    <label>Players (2-8) <input id="count" type="number" min="2" max="8" value="4"></label>
-    <div id="names"></div>
-    <label>Age mode
-      <select id="mode">
-        <option value="little">Little kids</option>
-        <option value="family" selected>Family</option>
-        <option value="big">Big kids and adults</option>
-      </select>
-    </label>
-    <label>Round timer
-      <select id="time"><option value="45">45 seconds</option><option value="60" selected>60 seconds</option><option value="90">90 seconds</option></select>
-    </label>
+<body><main>
+<section id="setup" class="screen active">
+  <h1>Doodle Team</h1><p>Draw together, wherever your friends are.</p>
+  <div class="card">
+    <h2>Create a room</h2>
+    <label>Your name <input id="playerName" maxlength="14" placeholder="Your name"></label>
+    <label>Age mode <select id="mode"><option value="little">Little kids</option><option value="family" selected>Family</option><option value="big">Big kids and adults</option></select></label>
+    <label>Round timer <select id="time"><option value="45">45 seconds</option><option value="60" selected>60 seconds</option><option value="90">90 seconds</option></select></label>
     <label>Team goal (words) <input id="goal" type="number" min="3" max="30" value="10"></label>
-    <button id="mute" class="small">Sound: off</button>
-    <button id="start" class="big">Start game</button>
-  </section>
-
-  <!-- PASS THE DEVICE -->
-  <section id="pass" class="screen">
-    <h2 id="passName"></h2>
-    <p>Everyone else, look away.</p>
-    <button id="reveal" class="big">Tap to reveal your word</button>
-    <div id="wordBox" hidden>
-      <p id="cat"></p>
-      <p id="word"></p>
-      <button id="go" class="big">Start drawing</button>
-    </div>
-  </section>
-
-  <!-- DRAWING -->
-  <section id="play" class="screen">
-    <div class="hud">
-      <span id="who"></span>
-      <span id="clock">60</span>
-      <span id="prog"></span>
-    </div>
-    <div class="track"><div id="bar"></div></div>
-    <canvas id="cv"></canvas>
-    <div id="hintText" aria-live="polite"></div>
-    <div id="tools">
-      <div id="colors"></div>
-      <div id="sizes"></div>
-      <button id="eraser" class="small">Eraser</button>
-      <button id="undo" class="small">Undo</button>
-      <button id="clear" class="small">Clear</button>
-    </div>
-    <div class="actions">
-      <button id="hint" class="small">Hint</button>
-      <button id="skip" class="small">Skip</button>
-      <button id="got" class="big">Got it!</button>
-    </div>
-    <div id="toast"></div>
-  </section>
-
-  <!-- END -->
-  <section id="end" class="screen">
-    <h2 id="endTitle"></h2>
-    <p id="endStats"></p>
-    <div id="gallery"></div>
-    <button id="again" class="big">Play again</button>
-  </section>
+    <button id="create" class="big">Create private room</button>
+  </div>
+  <div class="card">
+    <h2>Join a friend</h2>
+    <label>Your name <input id="joinName" maxlength="14" placeholder="Your name"></label>
+    <label>Join code <input id="joinCode" maxlength="6" placeholder="ABC123" autocapitalize="characters"></label>
+    <button id="join" class="big">Join room</button>
+  </div>
+  <p id="status" role="status"></p>
+</section>
+<section id="lobby" class="screen">
+  <h2>Room lobby</h2><p>Share this code with your friends:</p><div id="roomCode" class="code">------</div>
+  <p id="connectionStatus">Waiting for players…</p><h3>Players</h3><ul id="playerList"></ul>
+  <p id="hostNote"></p><button id="startGame" class="big">Start game</button><button id="leave" class="small">Leave room</button>
+</section>
+<section id="pass" class="screen">
+  <h2 id="passName"></h2><p id="passInstruction">Only the drawer can see the secret word.</p>
+  <div id="wordBox" hidden><p id="cat"></p><p id="word"></p><button id="go" class="big">Start drawing</button></div>
+  <p id="waitingMessage"></p>
+</section>
+<section id="play" class="screen">
+  <div class="hud"><span id="who"></span><span id="clock">60</span><span id="prog"></span></div>
+  <div class="track"><div id="bar"></div></div><canvas id="cv"></canvas>
+  <div id="hintText" aria-live="polite"></div><div id="tools"><div id="colors"></div><div id="sizes"></div>
+    <button id="eraser" class="small">Eraser</button><button id="undo" class="small">Undo</button><button id="clear" class="small">Clear</button></div>
+  <div class="actions"><button id="hint" class="small">Hint</button><button id="skip" class="small">Skip</button><button id="got" class="big">Got it!</button></div>
+  <p id="turnNotice"></p><div id="toast"></div>
+</section>
+<section id="end" class="screen"><h2 id="endTitle"></h2><p id="endStats"></p><div id="gallery"></div><button id="again" class="big">Back to lobby</button></section>
 </main>
-<script src="script.js"></script>
-</body>
-</html>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script><script src="script.js"></script></body></html>
